@@ -191,13 +191,9 @@ impl Extractor {
         };
 
         let first_attempt = try_amplicon_end(read_len.min(amplicon_len));
-        let pid_missed = matches!(
-            first_attempt,
-            Err(DropReason::Pid1NotInPanel
-                | DropReason::Pid2NotInPanel
-                | DropReason::Pid1Ambiguous
-                | DropReason::Pid2Ambiguous)
-        );
+        let pid_missed = first_attempt
+            .as_ref()
+            .is_err_and(|reason| reason.is_pid_miss());
         let short_tail =
             read_len > amplicon_len && read_len - amplicon_len <= FAR_END_FALLBACK_MAX_TAIL;
         if pid_missed && short_tail {
