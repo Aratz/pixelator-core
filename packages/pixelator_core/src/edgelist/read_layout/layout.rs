@@ -132,21 +132,18 @@ impl RegionLayout {
         self.bounds[side as usize][strand as usize]
     }
 
-    /// Offsets of `side`'s regions in a single read of orientation `strand`
-    /// whose amplicon ends at position `end` instead of at its design length.
+    /// Offsets of the conjugate at the 3' end (see [`RegionLayout::far_side`])
+    /// of a single read of orientation `strand` whose amplicon ends at position
+    /// `end` instead of at its design length.
     ///
-    /// Meant for the conjugate at the read's 3' end (see
-    /// [`RegionLayout::far_side`]), which an indel between the conjugates
-    /// shifts relative to the read start but not relative to the amplicon end.
-    /// Returns `None` if `end` is too short for both conjugates to fit.
-    pub(crate) fn get_ending_at(
-        &self,
-        side: ConjugateSide,
-        strand: Strand,
-        end: usize,
-    ) -> Option<SideBounds> {
-        (end >= self.min_single_read_len[strand as usize])
-            .then(|| self.get(side, strand).ending_at(self.amplicon_len, end))
+    /// An indel between the conjugates shifts that conjugate relative to the
+    /// read start but not relative to the amplicon end. Returns `None` if `end`
+    /// is too short for both conjugates to fit.
+    pub(crate) fn far_bounds(&self, strand: Strand, end: usize) -> Option<SideBounds> {
+        (end >= self.min_single_read_len[strand as usize]).then(|| {
+            self.get(Self::far_side(strand), strand)
+                .ending_at(self.amplicon_len, end)
+        })
     }
 }
 
@@ -207,13 +204,8 @@ mod tests {
         let per_side = (pid_end - pid_start) + (umi_end - umi_start);
 
         for strand in [Strand::Forward, Strand::Reverse] {
-            let far = RegionLayout::far_side(strand);
-            assert!(
-                layout
-                    .get_ending_at(far, strand, 2 * per_side - 1)
-                    .is_none()
-            );
-            assert!(layout.get_ending_at(far, strand, 2 * per_side).is_some());
+            assert!(layout.far_bounds(strand, 2 * per_side - 1).is_none());
+            assert!(layout.far_bounds(strand, 2 * per_side).is_some());
         }
     }
 
@@ -230,13 +222,13 @@ mod tests {
             let fixed = layout.get(far, strand);
 
             let at_design = layout
-                .get_ending_at(far, strand, amplicon_len)
+                .far_bounds(strand, amplicon_len)
                 .expect("design length fits");
             assert_eq!(at_design.pid, fixed.pid);
             assert_eq!(at_design.umi, fixed.umi);
 
             let shorter = layout
-                .get_ending_at(far, strand, amplicon_len - 3)
+                .far_bounds(strand, amplicon_len - 3)
                 .expect("3 bases short still fits");
             assert_eq!(shorter.pid, (fixed.pid.0 - 3, fixed.pid.1 - 3));
             assert_eq!(shorter.umi, (fixed.umi.0 - 3, fixed.umi.1 - 3));

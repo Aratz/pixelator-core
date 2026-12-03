@@ -68,10 +68,10 @@ impl Extractor {
         let ((marker_idx1, umi1), (marker_idx2, umi2)) = match *read {
             Read::SingleForward(r) => (
                 self.extract_side(r, Strand::Forward, ConjugateSide::A)?,
-                self.extract_far_side(r, Strand::Forward, ConjugateSide::B)?,
+                self.extract_far_side(r, Strand::Forward)?,
             ),
             Read::SingleReverse(r) => (
-                self.extract_far_side(r, Strand::Reverse, ConjugateSide::A)?,
+                self.extract_far_side(r, Strand::Reverse)?,
                 self.extract_side(r, Strand::Reverse, ConjugateSide::B)?,
             ),
             Read::Paired { r1, r2 } => (
@@ -99,7 +99,8 @@ impl Extractor {
         self.extract_at(r, strand, side, self.layout.get(side, strand))
     }
 
-    /// Extracts the conjugate at a single read's 3' end, measuring its regions
+    /// Extracts the conjugate at a single read's 3' end (the one
+    /// [`RegionLayout::far_side`] names for `strand`), measuring its regions
     /// back from where the amplicon ends instead of forward from the read start.
     ///
     /// The amplicon is first assumed to end at its design length (or at the
@@ -112,14 +113,14 @@ impl Extractor {
         &self,
         r: &Rf,
         strand: Strand,
-        side: ConjugateSide,
     ) -> Result<(i32, u64), DropReason> {
+        let side = RegionLayout::far_side(strand);
         let read_len = r.seq().len();
         let amplicon_len = self.layout.amplicon_len();
         let ending_at = |end| {
             let bounds = self
                 .layout
-                .get_ending_at(side, strand, end)
+                .far_bounds(strand, end)
                 .ok_or(DropReason::TooShort)?;
             self.extract_at(r, strand, side, bounds)
         };
