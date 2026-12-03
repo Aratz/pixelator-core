@@ -25,14 +25,19 @@ impl SideBounds {
     }
 
     /// These bounds moved by `end - amplicon_len`, i.e. re-measured from an
-    /// amplicon that ends at read position `end`. Callers ensure `end` is
-    /// large enough that no region moves before the read start.
-    fn ending_at(&self, amplicon_len: usize, end: usize) -> Self {
-        let shift = |(s, e): (usize, usize)| (s + end - amplicon_len, e + end - amplicon_len);
-        Self {
-            pid: shift(self.pid),
-            umi: shift(self.umi),
-        }
+    /// amplicon that ends at read position `end`. `None` if that would move a
+    /// region before the read start.
+    fn ending_at(&self, amplicon_len: usize, end: usize) -> Option<Self> {
+        let shift = |(s, e): (usize, usize)| {
+            Some((
+                (s + end).checked_sub(amplicon_len)?,
+                (e + end).checked_sub(amplicon_len)?,
+            ))
+        };
+        Some(Self {
+            pid: shift(self.pid)?,
+            umi: shift(self.umi)?,
+        })
     }
 }
 
@@ -51,9 +56,6 @@ impl SideBounds {
 pub(crate) struct RegionLayout {
     bounds: [[SideBounds; 2]; 2],
     amplicon_len: usize,
-    /// Per strand: the shortest read whose two conjugates' regions fit without
-    /// overlapping when one is read from each end.
-    min_single_read_len: [usize; 2],
 }
 
 impl RegionLayout {
@@ -92,17 +94,10 @@ impl RegionLayout {
             .forward_bounds("amplicon")
             .map(|(_, end)| end)
             .expect("amplicon region in assay");
-        let mut min_single_read_len = [0; 2];
-        for strand in [Strand::Forward, Strand::Reverse] {
-            let near = bounds[Self::near_side(strand) as usize][strand as usize];
-            let far = bounds[Self::far_side(strand) as usize][strand as usize];
-            min_single_read_len[strand as usize] = near.end() + amplicon_len - far.start();
-        }
 
         Self {
             bounds,
             amplicon_len,
-            min_single_read_len,
         }
     }
 
@@ -138,12 +133,13 @@ impl RegionLayout {
     ///
     /// An indel between the conjugates shifts that conjugate relative to the
     /// read start but not relative to the amplicon end. Returns `None` if `end`
-    /// is too short for both conjugates to fit.
+    /// is too short for both conjugates to fit without overlapping.
     pub(crate) fn far_bounds(&self, strand: Strand, end: usize) -> Option<SideBounds> {
-        (end >= self.min_single_read_len[strand as usize]).then(|| {
-            self.get(Self::far_side(strand), strand)
-                .ending_at(self.amplicon_len, end)
-        })
+        let near = self.get(Self::near_side(strand), strand);
+        let far = self
+            .get(Self::far_side(strand), strand)
+            .ending_at(self.amplicon_len, end)?;
+        (far.start() >= near.end()).then_some(far)
     }
 }
 
@@ -196,7 +192,7 @@ mod tests {
     }
 
     #[test]
-    fn min_single_read_len_fits_one_pid_and_umi_per_end() {
+    fn far_bounds_need_room_for_one_pid_and_umi_per_end() {
         let assay = proxiome_v2_assay();
         let layout = RegionLayout::new(&assay);
         let (pid_start, pid_end) = assay.forward_bounds("pid-1").expect("pid-1 bounds");
