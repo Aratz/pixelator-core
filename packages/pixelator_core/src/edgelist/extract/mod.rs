@@ -14,7 +14,7 @@ use super::read_layout::{ConjugateSide, Read, RegionLayout, SideBounds, Strand};
 pub use drop_reason::DropReason;
 pub use filters::{DEFAULT_LBS_OVERLAP_MAX_EDITS, FilterConfig};
 pub use lbs_searcher::LbsSearcher;
-pub use row::Row;
+pub use row::{MarkerIdx, Row, Umi};
 
 use filters::{assert_acgtn, avg_phred_below, has_n, umi_base_freq_exceeds};
 
@@ -95,7 +95,7 @@ impl Extractor {
         &self,
         r: &Rf,
         strand: Strand,
-    ) -> Result<(i32, u64), DropReason> {
+    ) -> Result<(MarkerIdx, Umi), DropReason> {
         let side = RegionLayout::near_side(strand);
         self.extract_at(r, strand, side, self.layout.get(side, strand))
     }
@@ -116,21 +116,21 @@ impl Extractor {
         &self,
         r: &Rf,
         strand: Strand,
-    ) -> Result<(i32, u64), DropReason> {
+    ) -> Result<(MarkerIdx, Umi), DropReason> {
         let side = RegionLayout::far_side(strand);
         let read_len = r.seq().len();
         let amplicon_len = self.layout.amplicon_len();
-        let ending_at = |end| {
+        let try_amplicon_end = |amplicon_end| {
             let bounds = self
                 .layout
-                .far_bounds(strand, end)
+                .far_bounds(strand, amplicon_end)
                 .ok_or(DropReason::TooShort)?;
             self.extract_at(r, strand, side, bounds)
         };
 
-        let at_design_end = ending_at(read_len.min(amplicon_len));
+        let first_attempt = try_amplicon_end(read_len.min(amplicon_len));
         let pid_missed = matches!(
-            at_design_end,
+            first_attempt,
             Err(DropReason::Pid1NotInPanel
                 | DropReason::Pid2NotInPanel
                 | DropReason::Pid1Ambiguous
@@ -139,9 +139,9 @@ impl Extractor {
         let short_tail =
             read_len > amplicon_len && read_len - amplicon_len <= FAR_END_FALLBACK_MAX_TAIL;
         if pid_missed && short_tail {
-            ending_at(read_len).or(at_design_end)
+            try_amplicon_end(read_len).or(first_attempt)
         } else {
-            at_design_end
+            first_attempt
         }
     }
 
@@ -155,7 +155,7 @@ impl Extractor {
         strand: Strand,
         side: ConjugateSide,
         bounds: SideBounds,
-    ) -> Result<(i32, u64), DropReason> {
+    ) -> Result<(MarkerIdx, Umi), DropReason> {
         // No quality metrics are reported here. This returns at the first problem
         // it finds, so it never sees enough of the read to measure one; that is
         // `QcProfiler`'s job, and it covers the reads dropped here too.
