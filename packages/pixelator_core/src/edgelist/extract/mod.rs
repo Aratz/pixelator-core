@@ -101,15 +101,17 @@ impl Extractor {
     }
 
     /// Extracts the conjugate at a single read's 3' end (the one
-    /// [`RegionLayout::far_side`] names for `strand`), measuring its regions
-    /// back from where the amplicon ends instead of forward from the read start.
+    /// [`RegionLayout::far_side`] names for `strand`), located back from the
+    /// amplicon end so an indel between the conjugates does not misplace it.
     ///
-    /// The amplicon is first assumed to end at its design length (or at the
-    /// read end, for shorter reads), so a read that fixed offsets resolve
-    /// resolves identically. Only if that pid is not matched and the read runs
-    /// at most [`FAR_END_FALLBACK_MAX_TAIL`] bases past the design length is
-    /// the actual read end tried: that is an amplicon lengthened by an
-    /// insertion. If both fail, the first attempt's reason is reported.
+    /// With read length `L` and design amplicon length `M`:
+    ///
+    /// - The amplicon is first taken to end at `min(L, M)`: at `L` for a read
+    ///   shorter than designed (e.g. after a deletion), at `M` when the extra
+    ///   bases are a tail.
+    /// - If that pid is not matched and `0 < L - M <= FAR_END_FALLBACK_MAX_TAIL`,
+    ///   it is retried at `L`, in case an insertion lengthened the amplicon.
+    /// - If both attempts fail, the first attempt's reason is reported.
     fn extract_far_side<Rf: Record>(
         &self,
         r: &Rf,

@@ -24,14 +24,14 @@ impl SideBounds {
         self.pid.0.min(self.umi.0)
     }
 
-    /// These bounds moved by `end - amplicon_len`, i.e. re-measured from an
-    /// amplicon that ends at read position `end`. `None` if that would move a
-    /// region before the read start.
-    fn ending_at(&self, amplicon_len: usize, end: usize) -> Option<Self> {
+    /// These bounds moved by `amplicon_end - amplicon_len`, i.e. re-measured from
+    /// an amplicon that ends at read position `amplicon_end`. `None` if that
+    /// would move a region before the read start.
+    fn ending_at(&self, amplicon_len: usize, amplicon_end: usize) -> Option<Self> {
         let shift = |(s, e): (usize, usize)| {
             Some((
-                (s + end).checked_sub(amplicon_len)?,
-                (e + end).checked_sub(amplicon_len)?,
+                (s + amplicon_end).checked_sub(amplicon_len)?,
+                (e + amplicon_end).checked_sub(amplicon_len)?,
             ))
         };
         Some(Self {
@@ -128,18 +128,18 @@ impl RegionLayout {
         self.bounds[side as usize][strand as usize]
     }
 
-    /// Offsets of the conjugate at the 3' end (see [`RegionLayout::far_side`])
-    /// of a single read of orientation `strand` whose amplicon ends at position
-    /// `end` instead of at its design length.
+    /// Locates the far conjugate (see [`RegionLayout::far_side`]) in a read of
+    /// orientation `strand`, assuming the amplicon ends at read position
+    /// `amplicon_end`. Offsets are from the read start, as in [`RegionLayout::get`].
     ///
-    /// An indel between the conjugates shifts that conjugate relative to the
-    /// read start but not relative to the amplicon end. Returns `None` if `end`
-    /// is too short for both conjugates to fit without overlapping.
-    pub(crate) fn far_bounds(&self, strand: Strand, end: usize) -> Option<SideBounds> {
+    /// `None` if `amplicon_end` leaves no room for both conjugates, i.e. the read
+    /// is too short. `amplicon_end` is not checked against the read length, so the
+    /// caller's slicing must reject bounds past the read end.
+    pub(crate) fn far_bounds(&self, strand: Strand, amplicon_end: usize) -> Option<SideBounds> {
         let near = self.get(Self::near_side(strand), strand);
         let far = self
             .get(Self::far_side(strand), strand)
-            .ending_at(self.amplicon_len, end)?;
+            .ending_at(self.amplicon_len, amplicon_end)?;
         (far.start() >= near.end()).then_some(far)
     }
 }
