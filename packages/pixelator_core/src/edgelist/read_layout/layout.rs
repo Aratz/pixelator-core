@@ -24,10 +24,9 @@ impl SideBounds {
         self.pid.0.min(self.umi.0)
     }
 
-    /// These bounds moved by `amplicon_end - amplicon_len`, i.e. re-measured from
-    /// an amplicon that ends at read position `amplicon_end`. `None` if that
-    /// would move a region before the read start.
-    fn ending_at(&self, amplicon_len: usize, amplicon_end: usize) -> Option<Self> {
+    /// These bounds moved by `amplicon_end - amplicon_len`. `None` if that would
+    /// move a region before the read start.
+    fn shifted_to_amplicon_end(&self, amplicon_len: usize, amplicon_end: usize) -> Option<Self> {
         let shift = |(s, e): (usize, usize)| {
             Some((
                 (s + amplicon_end).checked_sub(amplicon_len)?,
@@ -139,7 +138,7 @@ impl RegionLayout {
         let near = self.get(Self::near_side(strand), strand);
         let far = self
             .get(Self::far_side(strand), strand)
-            .ending_at(self.amplicon_len, amplicon_end)?;
+            .shifted_to_amplicon_end(self.amplicon_len, amplicon_end)?;
         (far.start() >= near.end()).then_some(far)
     }
 }
@@ -209,7 +208,7 @@ mod tests {
     /// At the design length the end-anchored offsets are the fixed ones, and
     /// any other end moves both regions by the same amount.
     #[test]
-    fn ending_at_shifts_far_side_with_the_amplicon_end() {
+    fn far_bounds_shift_with_the_amplicon_end() {
         let assay = proxiome_v2_assay();
         let layout = RegionLayout::new(&assay);
         let amplicon_len = layout.amplicon_len();
