@@ -101,7 +101,8 @@ impl RegionLayout {
         }
     }
 
-    /// The conjugate at the 5' end of a single read of orientation `strand`.
+    /// The conjugate at the 5' end of a read of orientation `strand`: the start
+    /// of a paired read or the near end of a single one.
     pub(crate) fn near_side(strand: Strand) -> ConjugateSide {
         match strand {
             Strand::Forward => ConjugateSide::A,

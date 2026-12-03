@@ -58,25 +58,25 @@ impl Extractor {
     ///
     /// Paired reads take conjugate A from the start of R1 (forward strand) and
     /// conjugate B from the start of R2 (reverse strand), both by
-    /// [`Extractor::extract_side`]. Single-end reads take the conjugate at the
-    /// read's 5' end the same way and the one at its 3' end by
+    /// [`Extractor::extract_near_side`]. Single-end reads take the conjugate at
+    /// the read's 5' end the same way and the one at its 3' end by
     /// [`Extractor::extract_far_side`], so an indel between the two conjugates
     /// moves neither.
     pub fn extract<R: Record>(&self, read: &Read<'_, R>) -> Result<Row, DropReason> {
         // Matching on `*read` binds the inner `&R`s directly; matching on `read`
-        // would bind `&&R`, which `extract_side` cannot take as a record.
+        // would bind `&&R`, which `extract_near_side` cannot take as a record.
         let ((marker_idx1, umi1), (marker_idx2, umi2)) = match *read {
             Read::SingleForward(r) => (
-                self.extract_side(r, Strand::Forward, ConjugateSide::A)?,
+                self.extract_near_side(r, Strand::Forward)?,
                 self.extract_far_side(r, Strand::Forward)?,
             ),
             Read::SingleReverse(r) => (
                 self.extract_far_side(r, Strand::Reverse)?,
-                self.extract_side(r, Strand::Reverse, ConjugateSide::B)?,
+                self.extract_near_side(r, Strand::Reverse)?,
             ),
             Read::Paired { r1, r2 } => (
-                self.extract_side(r1, Strand::Forward, ConjugateSide::A)?,
-                self.extract_side(r2, Strand::Reverse, ConjugateSide::B)?,
+                self.extract_near_side(r1, Strand::Forward)?,
+                self.extract_near_side(r2, Strand::Reverse)?,
             ),
         };
 
@@ -88,14 +88,15 @@ impl Extractor {
         })
     }
 
-    /// Extracts one conjugate (marker index + UMI) from `r`, reading its
+    /// Extracts the conjugate at a read's 5' end (the one
+    /// [`RegionLayout::near_side`] names for `strand`), reading its
     /// `pid`/`umi` regions at `strand`'s fixed bounds and orientation.
-    fn extract_side<Rf: Record>(
+    fn extract_near_side<Rf: Record>(
         &self,
         r: &Rf,
         strand: Strand,
-        side: ConjugateSide,
     ) -> Result<(i32, u64), DropReason> {
+        let side = RegionLayout::near_side(strand);
         self.extract_at(r, strand, side, self.layout.get(side, strand))
     }
 
