@@ -1,4 +1,10 @@
-use super::levenshtein_2::symbol_mismatches;
+pub(super) const SYMBOL_LOW_BITS: u64 = 0x5555_5555_5555_5555;
+
+/// One bit per differing symbol, at the low bit of the symbol's 2-bit slot.
+pub(super) fn symbol_mismatches(a: u64, b: u64) -> u64 {
+    let x = a ^ b;
+    (x | (x >> 1)) & SYMBOL_LOW_BITS
+}
 
 /// Hamming distance between two 2-bit-packed DNA sequences (the number of
 /// differing symbols; substitutions only, not Levenshtein) when it is at most
