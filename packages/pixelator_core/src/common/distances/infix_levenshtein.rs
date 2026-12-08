@@ -26,7 +26,7 @@ use super::myers::{Boundary, MyersColumn};
 ///
 /// Both `pattern_len` and `text_len` must be ≤ 32 (one `u64` of 2-bit codes).
 /// Takes one word step per text base: O(n) for patterns of length ≤ 32.
-pub fn within_bounded_levenshtein(
+pub fn infix_levenshtein_within(
     pattern: u64,
     pattern_len: usize,
     text: u64,
@@ -72,7 +72,7 @@ mod tests {
     use crate::encoding::encode_dna_2bit;
 
     fn matches(pattern: &[u8], text: &[u8], k: u32) -> bool {
-        within_bounded_levenshtein(
+        infix_levenshtein_within(
             encode_dna_2bit(pattern),
             pattern.len(),
             encode_dna_2bit(text),

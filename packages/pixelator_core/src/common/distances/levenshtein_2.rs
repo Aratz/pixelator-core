@@ -49,7 +49,7 @@ fn one_insertion_one_deletion(a: u64, b: u64, mismatches: u64) -> bool {
 
 /// Levenshtein distance between two equal-length 2-bit-packed DNA sequences
 /// when it is at most 2, or `None` when it is larger.
-pub fn levenshtein_2_distance(a: u64, b: u64) -> Option<u8> {
+pub(super) fn levenshtein_2_distance(a: u64, b: u64) -> Option<u8> {
     let mismatches = symbol_mismatches(a, b);
     // For equal lengths, one edit can only be a substitution, so a distance
     // of 0 or 1 is the Hamming distance, and Hamming 2 is edit distance 2.
@@ -149,9 +149,7 @@ mod tests {
         let a = b"ACGTACGTACGTACGTACGTACGTACGT";
         let b = b"ACGTTACGTACGTACGTACGTACGTACG";
         let (pa, pb) = (encode_dna_2bit(a), encode_dna_2bit(b));
-        assert!(!crate::common::distances::within_hamming_distance(
-            pa, pb, 2
-        ));
+        assert_eq!(super::super::hamming_distance_within(pa, pb, 2), None);
         assert_eq!(levenshtein_2_distance(pa, pb), Some(2));
         assert_eq!(levenshtein_2_distance(pb, pa), Some(2));
     }

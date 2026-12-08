@@ -1,5 +1,5 @@
 //! The column step of Myers' bit-parallel edit-distance algorithm, shared by
-//! the infix search in [`within_bounded_levenshtein`](super::within_bounded_levenshtein)
+//! the infix search in [`infix_levenshtein_within`](super::infix_levenshtein_within)
 //! and the whole-sequence distance in
 //! [`bounded_levenshtein_distance`](super::bounded_levenshtein_distance).
 //!

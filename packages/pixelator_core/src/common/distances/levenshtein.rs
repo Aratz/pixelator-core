@@ -1,12 +1,13 @@
 //! Bounded Levenshtein (edit) distance between two equal-length, 2-bit-packed
 //! DNA sequences, for any bound.
 //!
-//! [`levenshtein_2_distance`](super::levenshtein_2_distance) answers the bound
-//! of 2 with a few word operations. Above 2 the edits can sit in too many
+//! Bounds of 0 and 1 are the Hamming distance for sequences of the same length,
+//! and [`levenshtein_2_distance`] answers the bound of 2 with a few word
+//! operations. Above 2 the edits can sit in too many
 //! places for that, so this module computes the whole-sequence (global) edit
 //! distance with the bit-vector form of the dynamic-programming table: the
 //! Myers column step in [`super::myers`], which
-//! [`within_bounded_levenshtein`](super::within_bounded_levenshtein) also uses.
+//! [`infix_levenshtein_within`](super::infix_levenshtein_within) also uses.
 //! That function searches for the pattern anywhere in the text (infix). Here
 //! row 0 grows by one per text base ([`Boundary::Global`]), which makes the
 //! score the distance between the two whole sequences.
@@ -16,15 +17,23 @@
 //! not change the edit distance, so the padding does not either, and both are
 //! stripped before the table is computed.
 
-use super::levenshtein_2::symbol_mismatches;
+use super::hamming::hamming_distance_within;
+use super::levenshtein_2::{levenshtein_2_distance, symbol_mismatches};
 use super::myers::{Boundary, MyersColumn};
 
 /// Levenshtein distance between two equal-length 2-bit-packed DNA sequences
 /// when it is at most `max_distance`, or `None` when it is larger.
 ///
-/// Takes one word step per base that is not part of the common prefix or
-/// suffix, and stops early once the bound can no longer be met.
+/// Bounds up to 2 take a constant-time path. Above that it takes one word step
+/// per base that is not part of the common prefix or suffix, and stops early
+/// once the bound can no longer be met.
 pub fn bounded_levenshtein_distance(a: u64, b: u64, max_distance: u8) -> Option<u8> {
+    // For equal lengths, one edit can only be a substitution.
+    match max_distance {
+        0..=1 => return hamming_distance_within(a, b, max_distance),
+        2 => return levenshtein_2_distance(a, b),
+        _ => {}
+    }
     let mismatches = symbol_mismatches(a, b);
     if mismatches == 0 {
         return Some(0);
@@ -54,7 +63,6 @@ pub fn bounded_levenshtein_distance(a: u64, b: u64, max_distance: u8) -> Option<
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::common::distances::levenshtein_2_distance;
     use crate::encoding::encode_dna_2bit;
 
     fn distance(a: &[u8], b: &[u8], max_distance: u8) -> Option<u8> {
@@ -180,28 +188,6 @@ mod tests {
                     String::from_utf8_lossy(&b)
                 );
             }
-        }
-    }
-
-    #[test]
-    fn agrees_with_the_bound_two_check() {
-        let mut rng = Rng(0x2545_F491_4F6C_DD1D);
-        for _ in 0..100_000 {
-            let a = rng.next();
-            let b = if rng.below(2) == 0 {
-                rng.next()
-            } else {
-                let length = 32;
-                let bases: Vec<u8> = (0..length)
-                    .map(|i| b"ACGT"[((a >> (2 * i)) & 3) as usize])
-                    .collect();
-                let edits = 1 + rng.below(3);
-                encode_dna_2bit(&mutate(&mut rng, &bases, edits))
-            };
-            assert_eq!(
-                bounded_levenshtein_distance(a, b, 2),
-                levenshtein_2_distance(a, b)
-            );
         }
     }
 }
