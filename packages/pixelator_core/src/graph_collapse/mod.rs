@@ -163,65 +163,54 @@ where
     T: EdgeWeight,
 {
     let node_umi = umi_mapping.map_node_index_to_umi(node) as u64;
-    graph
-        .bounded_even_breadth_first_search_iter(node, Some(bfs_threshold), scratch)
-        .find_map(|(node_id, depth)| {
+    bounded_even_breadth_first_search_iter(graph, node, Some(bfs_threshold), scratch).find_map(
+        |(node_id, depth)| {
             let umi = umi_mapping.map_node_index_to_umi(node_id);
             metric
                 .distance_within(node_umi, umi as u64)
                 .map(|distance| (umi, depth, distance))
-        })
+        },
+    )
 }
 
-pub trait GraphCollapseExt<T: EdgeWeight> {
-    /// Yields each node at a positive even distance from `start_node` as
-    /// `(node, hops)`, nearest first.
-    ///
-    /// `scratch` holds the queue and visited set, so callers can reuse their
-    /// allocations across searches. It is cleared on entry.
-    fn bounded_even_breadth_first_search_iter<'a>(
-        &'a self,
-        start_node: NodeIdx,
-        bound: Option<usize>,
-        scratch: &'a mut (VecDeque<(NodeIdx, usize)>, HashSet<NodeIdx>),
-    ) -> impl Iterator<Item = (NodeIdx, usize)> + 'a;
-}
+/// Yields each node at a positive even distance from `start_node` as
+/// `(node, hops)`, nearest first.
+///
+/// `scratch` holds the queue and visited set, so callers can reuse their
+/// allocations across searches. It is cleared on entry.
+pub fn bounded_even_breadth_first_search_iter<'a, T: EdgeWeight>(
+    graph: &'a Graph<T>,
+    start_node: NodeIdx,
+    bound: Option<usize>,
+    scratch: &'a mut (VecDeque<(NodeIdx, usize)>, HashSet<NodeIdx>),
+) -> impl Iterator<Item = (NodeIdx, usize)> + 'a {
+    let (node_queue, visited) = scratch;
+    node_queue.clear();
+    visited.clear();
+    node_queue.push_back((start_node, 0));
 
-impl<T: EdgeWeight> GraphCollapseExt<T> for Graph<T> {
-    fn bounded_even_breadth_first_search_iter<'a>(
-        &'a self,
-        start_node: NodeIdx,
-        bound: Option<usize>,
-        scratch: &'a mut (VecDeque<(NodeIdx, usize)>, HashSet<NodeIdx>),
-    ) -> impl Iterator<Item = (NodeIdx, usize)> + 'a {
-        let (node_queue, visited) = scratch;
-        node_queue.clear();
-        visited.clear();
-        node_queue.push_back((start_node, 0));
+    iter::from_fn(move || {
+        while let Some((node, d)) = node_queue.pop_front() {
+            if visited.contains(&node) {
+                continue;
+            }
+            visited.insert(node);
 
-        iter::from_fn(move || {
-            while let Some((node, d)) = node_queue.pop_front() {
-                if visited.contains(&node) {
-                    continue;
-                }
-                visited.insert(node);
-
-                if bound.is_none_or(|bound| d < bound) {
-                    for neighbor in self.neighbors_iter(node) {
-                        if visited.contains(&neighbor) {
-                            continue;
-                        }
-                        node_queue.push_back((neighbor, d + 1));
+            if bound.is_none_or(|bound| d < bound) {
+                for neighbor in graph.neighbors_iter(node) {
+                    if visited.contains(&neighbor) {
+                        continue;
                     }
-                }
-
-                if d > 0 && d % 2 == 0 {
-                    return Some((node, d));
+                    node_queue.push_back((neighbor, d + 1));
                 }
             }
-            None
-        })
-    }
+
+            if d > 0 && d % 2 == 0 {
+                return Some((node, d));
+            }
+        }
+        None
+    })
 }
 
 #[cfg(test)]
@@ -257,9 +246,9 @@ mod tests {
         // 0-1-2-3-4-5    6 (other component)
         let graph = graph_from(&[(0, 1), (1, 2), (2, 3), (3, 4), (4, 5)], 7);
 
-        let found: Vec<_> = graph
-            .bounded_even_breadth_first_search_iter(0, None, &mut Default::default())
-            .collect();
+        let found: Vec<_> =
+            bounded_even_breadth_first_search_iter(&graph, 0, None, &mut Default::default())
+                .collect();
 
         // 2 and 4 are two and four hops away. The start, the odd-distance nodes,
         // and the other component stay out of the result.
@@ -274,9 +263,9 @@ mod tests {
         // +-----+
         let graph = graph_from(&[(0, 1), (1, 2), (2, 3), (0, 3)], 4);
 
-        let found: Vec<_> = graph
-            .bounded_even_breadth_first_search_iter(0, None, &mut Default::default())
-            .collect();
+        let found: Vec<_> =
+            bounded_even_breadth_first_search_iter(&graph, 0, None, &mut Default::default())
+                .collect();
 
         assert_eq!(found, vec![(2, 2)]);
     }
@@ -287,22 +276,19 @@ mod tests {
         let graph = graph_from(&[(0, 1), (1, 2), (2, 3), (3, 4), (4, 5)], 6);
 
         assert_eq!(
-            graph
-                .bounded_even_breadth_first_search_iter(0, Some(0), &mut Default::default())
+            bounded_even_breadth_first_search_iter(&graph, 0, Some(0), &mut Default::default())
                 .collect::<Vec<_>>(),
             Vec::<(NodeIdx, usize)>::new()
         );
 
         assert_eq!(
-            graph
-                .bounded_even_breadth_first_search_iter(0, Some(2), &mut Default::default())
+            bounded_even_breadth_first_search_iter(&graph, 0, Some(2), &mut Default::default())
                 .collect::<Vec<_>>(),
             vec![(2, 2)]
         );
 
         assert_eq!(
-            graph
-                .bounded_even_breadth_first_search_iter(0, Some(4), &mut Default::default())
+            bounded_even_breadth_first_search_iter(&graph, 0, Some(4), &mut Default::default())
                 .collect::<Vec<_>>(),
             vec![(2, 2), (4, 4)]
         );
@@ -315,14 +301,11 @@ mod tests {
         let mut scratch = Default::default();
 
         // Stop after the first node, leaving 0, 1 and 2 visited and 3 queued.
-        let first = graph
-            .bounded_even_breadth_first_search_iter(0, None, &mut scratch)
-            .next();
+        let first = bounded_even_breadth_first_search_iter(&graph, 0, None, &mut scratch).next();
         assert_eq!(first, Some((2, 2)));
 
-        let found: Vec<_> = graph
-            .bounded_even_breadth_first_search_iter(5, None, &mut scratch)
-            .collect();
+        let found: Vec<_> =
+            bounded_even_breadth_first_search_iter(&graph, 5, None, &mut scratch).collect();
         assert_eq!(found, vec![(3, 2), (1, 4)]);
     }
 
