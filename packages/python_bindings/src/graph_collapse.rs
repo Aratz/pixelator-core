@@ -68,9 +68,8 @@ type Rename = (u32, u64, u64);
 ///       a loop is not counted, and neither is a pair that the caller later
 ///       discards (for example for differing markers).
 ///     - `bfs_distance_distribution`: `{hops: count}` over kept matches.
-///     - `hamming_distance_distribution`: `{distance: count}` over kept matches.
-///       The distance is measured with `distance_metric`; the key keeps its
-///       older name.
+///     - `umi_distance_distribution`: `{distance: count}` over kept matches.
+///       The distance is measured with `distance_metric`.
 ///
 ///     Both distributions list only distances that occurred, in ascending
 ///     order. Each distance is that of the match as found: for a chain
@@ -239,11 +238,11 @@ fn stats_to_dict<'py>(py: Python<'py>, stats: &CollapseStats) -> PyResult<Bound<
     }
     out.set_item("bfs_distance_distribution", bfs_distance_dict)?;
 
-    let hamming_distance_dict = PyDict::new(py);
-    for (d, c) in stats.hamming_distance_counts() {
-        hamming_distance_dict.set_item(d, c)?;
+    let umi_distance_dict = PyDict::new(py);
+    for (d, c) in stats.umi_distance_counts() {
+        umi_distance_dict.set_item(d, c)?;
     }
-    out.set_item("hamming_distance_distribution", hamming_distance_dict)?;
+    out.set_item("umi_distance_distribution", umi_distance_dict)?;
 
     Ok(out)
 }
@@ -294,7 +293,7 @@ mod tests {
         assert_eq!(stats.nodes_considered, 5);
         assert_eq!(stats.targets_found, 2);
         assert_eq!(stats.bfs_distance_counts(), [(2, 2)]);
-        assert_eq!(stats.hamming_distance_counts(), [(2, 2)]);
+        assert_eq!(stats.umi_distance_counts(), [(2, 2)]);
     }
 
     #[test]
@@ -340,7 +339,7 @@ mod tests {
 
         let (renames, stats) = collapse_edgelist(rows, 2, LEVENSHTEIN_2, 1);
         assert_eq!(renames, vec![(0, umi_l, umi_h)]);
-        assert_eq!(stats.hamming_distance_counts(), [(2, 1)]);
+        assert_eq!(stats.umi_distance_counts(), [(2, 1)]);
     }
 
     #[test]

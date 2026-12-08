@@ -111,7 +111,7 @@ def test_stats_count_what_the_search_did():
         "nodes_considered": 5,
         "targets_found": 2,
         "bfs_distance_distribution": {2: 2},
-        "hamming_distance_distribution": {2: 2},
+        "umi_distance_distribution": {2: 2},
     }
 
 
@@ -141,7 +141,7 @@ def test_stats_distributions_are_in_ascending_distance_order():
     assert stats["nodes_considered"] == 4
     assert stats["targets_found"] == 2
     assert list(stats["bfs_distance_distribution"].items()) == [(2, 1), (4, 1)]
-    assert list(stats["hamming_distance_distribution"].items()) == [(1, 1), (2, 1)]
+    assert list(stats["umi_distance_distribution"].items()) == [(1, 1), (2, 1)]
 
 
 def test_max_degree_skips_nodes_above_the_cutoff():
@@ -214,7 +214,7 @@ def test_empty_edgelist_returns_empty_renames():
         "nodes_considered": 0,
         "targets_found": 0,
         "bfs_distance_distribution": {},
-        "hamming_distance_distribution": {},
+        "umi_distance_distribution": {},
     }
 
 
@@ -254,7 +254,7 @@ def test_levenshtein_collapses_an_indel_leaf_that_hamming_keeps():
 
     renames, stats = _collapse(rows, bfs_threshold=2)
     assert _pairs(renames) == {(umi_l, umi_h)}
-    assert stats["hamming_distance_distribution"] == {2: 1}
+    assert stats["umi_distance_distribution"] == {2: 1}
 
 
 def test_a_levenshtein_threshold_above_two_reaches_a_two_base_shift():
@@ -269,7 +269,7 @@ def test_a_levenshtein_threshold_above_two_reaches_a_two_base_shift():
 
     renames, stats = _collapse(rows, bfs_threshold=2, distance_threshold=4)
     assert _pairs(renames) == {(umi_l, umi_h)}
-    assert stats["hamming_distance_distribution"] == {4: 1}
+    assert stats["umi_distance_distribution"] == {4: 1}
 
 
 def test_an_unknown_distance_metric_is_a_value_error():

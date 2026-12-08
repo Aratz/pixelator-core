@@ -71,9 +71,8 @@ impl DistanceMetric {
 /// - Each distance is that of the match as found, so `A -> B -> H` records the
 ///   distances of `A -> B` and `B -> H`, not of the flattened `A -> H`.
 /// - The UMI distance is measured with `metric`, so it is an edit distance
-///   for [`DistanceMetric::Levenshtein`], although the stats keep the name
-///   `hamming_distance_distribution`. For a match made of substitutions only,
-///   the two are the same.
+///   for [`DistanceMetric::Levenshtein`]. For a match made of substitutions
+///   only, it equals the Hamming distance.
 ///
 /// `total_components` is left at 0. The graph is not known to be one
 /// component, so the caller counts components and adds them with
@@ -371,7 +370,7 @@ mod tests {
         assert_eq!(stats.nodes_considered, 3);
         assert_eq!(stats.targets_found, 2);
         assert_eq!(stats.bfs_distance_counts(), [(2, 2)]);
-        assert_eq!(stats.hamming_distance_counts(), [(1, 2)]);
+        assert_eq!(stats.umi_distance_counts(), [(1, 2)]);
     }
 
     /// UMIs for the chain tests. Each is two substitutions from the next, and
@@ -416,7 +415,7 @@ mod tests {
         assert_eq!(stats.nodes_considered, 3);
         assert_eq!(stats.targets_found, 2);
         assert_eq!(stats.bfs_distance_counts(), [(2, 2)]);
-        assert_eq!(stats.hamming_distance_counts(), [(2, 2)]);
+        assert_eq!(stats.umi_distance_counts(), [(2, 2)]);
     }
 
     /// The star of [`CHAIN`] UMIs around [`HUB`], with H also linked to [`TAIL`].
@@ -457,7 +456,7 @@ mod tests {
         assert_eq!(stats.nodes_considered, 4);
         assert_eq!(stats.targets_found, 3);
         assert_eq!(stats.bfs_distance_counts(), [(2, 3)]);
-        assert_eq!(stats.hamming_distance_counts(), [(2, 3)]);
+        assert_eq!(stats.umi_distance_counts(), [(2, 3)]);
     }
 
     #[test]
@@ -542,7 +541,7 @@ mod tests {
         assert_eq!(stats.targets_found, 1);
         // The bound is 4 and the match is found at 4. Nothing is recorded at 2.
         assert_eq!(stats.bfs_distance_counts(), [(4, 1)]);
-        assert_eq!(stats.hamming_distance_counts(), [(2, 1)]);
+        assert_eq!(stats.umi_distance_counts(), [(2, 1)]);
 
         // With a bound of 2, Z is out of reach and nothing is found.
         let (targets, stats) = graph_collapse(&graph, &mapping, 2, LEVENSHTEIN_2, 1);
@@ -550,7 +549,7 @@ mod tests {
         assert_eq!(stats.nodes_considered, 2);
         assert_eq!(stats.targets_found, 0);
         assert!(stats.bfs_distance_counts().is_empty());
-        assert!(stats.hamming_distance_counts().is_empty());
+        assert!(stats.umi_distance_counts().is_empty());
     }
 
     #[test]
@@ -569,7 +568,7 @@ mod tests {
         assert_eq!(targets, HashMap::from_iter([(umi_a, umi_h)]));
         assert_eq!(stats.nodes_considered, 2);
         assert_eq!(stats.targets_found, 1);
-        assert_eq!(stats.hamming_distance_counts(), [(2, 1)]);
+        assert_eq!(stats.umi_distance_counts(), [(2, 1)]);
     }
 
     #[test]
@@ -664,7 +663,7 @@ mod tests {
         assert_eq!(stats.nodes_considered, 2);
         assert_eq!(stats.targets_found, 1);
         assert_eq!(stats.bfs_distance_counts(), [(2, 1)]);
-        assert_eq!(stats.hamming_distance_counts(), [(2, 1)]);
+        assert_eq!(stats.umi_distance_counts(), [(2, 1)]);
     }
 
     #[test]
