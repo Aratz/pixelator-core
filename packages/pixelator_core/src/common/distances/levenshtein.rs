@@ -126,13 +126,14 @@ fn levenshtein_2_distance(a: u64, b: u64) -> Option<u8> {
     if hamming <= 2 {
         return Some(hamming);
     }
-    one_insertion_one_deletion(a, b, mismatches).then_some(2)
+    differ_by_indel_pair(a, b, mismatches).then_some(2)
 }
 
-/// Whether one insertion plus one deletion turn `a` into `b`.
+/// Whether `a` and `b` differ by an indel pair: one insertion plus one
+/// deletion, with no substitution.
 ///
 /// Takes the symbol mismatch mask of `a` and `b`, which must be non-zero.
-fn one_insertion_one_deletion(a: u64, b: u64, mismatches: u64) -> bool {
+fn differ_by_indel_pair(a: u64, b: u64, mismatches: u64) -> bool {
     // The sequences then agree on a common prefix, agree with a one-base shift
     // in the middle, and agree again on a common suffix, which a few word-wide
     // bit operations check without a dynamic-programming table.
