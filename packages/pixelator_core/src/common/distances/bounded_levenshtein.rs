@@ -11,35 +11,13 @@
 //! This is Myers' 1999 infix (semi-global) approximate string matching: after
 //! column `j`, `score` is the edit distance from the whole pattern to the best
 //! text substring *ending* at `j`. We short-circuit as soon as
-//! `score <= max_edits`. The horizontal shift is a plain `<< 1` with no `| 1`,
-//! so row 0 stays 0 (report-all-occurrences / infix form).
-//!
-//! The bit-vector recurrences follow Hyyrö's D0 reformulation of Myers (same
-//! algorithm, different spelling). This is **not** Wu–Manber/`agrep` NFA
-//! matching, **not** global end-to-end Levenshtein, and **not** Damerau
-//! (no transpositions).
-//!
-//! # References
-//!
-//! - Myers, G. (1999). A fast bit-vector algorithm for approximate string
-//!   matching based on dynamic programming. *J. ACM* 46(3):395–415.
-//!   <https://doi.org/10.1145/316542.316550>
-//! - Hyyrö, H. (2001). Explaining and Extending the Bit-Parallel Approximate
-//!   String Matching Algorithm of Myers. University of Tampere, Dept. of
-//!   Computer and Information Sciences, Report A-2001-10.
-//!   <https://researchportal.tuni.fi/en/publications/explaining-and-extending-the-bit-parallel-approximate-string-matc/>
-//!
-//! # Name map (ours → Myers 1999 → Hyyrö 2001)
-//!
-//! - `peq` → Peq → Peq
-//! - `vp` → Pv → VP
-//! - `vn` → Mv → VN
-//! - `eq` → Eq → (pattern-match bits for the current text base)
-//! - `x` → Xv → Xv
-//! - `d0` → (related to Xh; D0 ≈ Xv | Xh) → D0
-//! - `hp` → Ph → HP
-//! - `hn` → Mh → HN
-//! - `score` → Score → D[m, j]
+//! `score <= max_edits`. Row 0 of the table stays 0 ([`Boundary::Infix`]), which
+//! is what lets the match start anywhere in the text. The column step, the
+//! references and the name map are in [`super::myers`]. This is **not** global
+//! end-to-end Levenshtein; that is
+//! [`bounded_levenshtein_distance`](super::bounded_levenshtein_distance).
+
+use super::myers::{Boundary, MyersColumn};
 
 /// Returns whether the packed `pattern` (low `2 * pattern_len` bits, base 0 in
 /// the lowest bits) aligns to any substring of the packed `text` (low
@@ -47,11 +25,7 @@
 /// substitutions + indels).
 ///
 /// Both `pattern_len` and `text_len` must be ≤ 32 (one `u64` of 2-bit codes).
-///
-/// Instead of filling an `(m+1)×(n+1)` DP table, each column's vertical delta
-/// bits are packed into a `u64` and advanced one text base at a time with
-/// word-wide bit ops — O(n) for patterns of length ≤ 32. See the module docs
-/// for the Myers / Hyyrö citations and name map.
+/// Takes one word step per text base: O(n) for patterns of length ≤ 32.
 pub fn within_bounded_levenshtein(
     pattern: u64,
     pattern_len: usize,
@@ -61,51 +35,20 @@ pub fn within_bounded_levenshtein(
 ) -> bool {
     debug_assert!(pattern_len <= 32 && text_len <= 32);
 
-    let m = pattern_len;
     // Empty pattern aligns to the empty text substring with zero edits.
-    if m == 0 {
+    if pattern_len == 0 {
         return true;
     }
 
-    // `peq[c]` has bit `i` set iff pattern base `i` has 2-bit code `c`.
-    let mut peq = [0u64; 4];
-    for i in 0..m {
-        let c = ((pattern >> (2 * i)) & 0b11) as usize;
-        peq[c] |= 1u64 << i;
-    }
-
-    // All vectors are kept to `m` bits; masking after every `!`/`<<` keeps the
-    // high garbage out of the `(Eq & VP) + VP` carry chain, which otherwise
-    // wraps around the word and corrupts the low bits.
-    let mask: u64 = if m >= 64 { u64::MAX } else { (1u64 << m) - 1 };
-    let top_bit = 1u64 << (m - 1);
-    let mut vp: u64 = mask;
-    let mut vn: u64 = 0;
     // Score against the empty text prefix: every pattern base is a deletion.
-    // I.e. the score is the number of deletions needed to align the pattern to the empty text.
-    let mut score = m as u32;
+    let mut score = pattern_len as u32;
     if score <= max_edits {
         return true;
     }
 
-    let n = text_len;
-    for j in 0..n {
-        // Canonical Myers "report all occurrences" (infix) step: the row-0
-        // boundary stays 0, so the horizontal shift is a plain `<< 1` with no
-        // `| 1` (that extra bit is only for whole-string edit distance).
-        // Hyyrö D0 form: x = eq | vn; d0 = ((vp + (x & vp)) ^ vp) | x.
-        let code = ((text >> (2 * j)) & 0b11) as usize;
-        let eq = peq[code];
-        let x = eq | vn;
-        let d0 = ((vp.wrapping_add(x & vp)) ^ vp) | x;
-        let hn = vp & d0;
-        let hp = vn | !(d0 | vp);
-
-        if hp & top_bit != 0 {
-            score += 1;
-        } else if hn & top_bit != 0 {
-            score -= 1;
-        }
+    let mut column = MyersColumn::new(pattern, pattern_len, Boundary::Infix);
+    for j in 0..text_len {
+        score = score.wrapping_add_signed(column.step(text >> (2 * j)));
 
         if score <= max_edits {
             return true;
@@ -114,14 +57,10 @@ pub fn within_bounded_levenshtein(
         // The bottom-row score moves by at most one per column, so if even
         // driving it down every remaining column cannot reach the budget,
         // there is nothing left to find.
-        let remaining = (n - j - 1) as u32;
+        let remaining = (text_len - j - 1) as u32;
         if score - max_edits > remaining {
             return false;
         }
-
-        let hp_shifted = (hp << 1) & mask;
-        vn = hp_shifted & d0;
-        vp = ((hn << 1) | !(hp_shifted | d0)) & mask;
     }
 
     false

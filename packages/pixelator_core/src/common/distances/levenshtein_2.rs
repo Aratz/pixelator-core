@@ -47,12 +47,6 @@ fn one_insertion_one_deletion(a: u64, b: u64, mismatches: u64) -> bool {
     symbol_mismatches(a >> 2, b) & middle == 0 || symbol_mismatches(b >> 2, a) & middle == 0
 }
 
-/// Returns whether two equal-length 2-bit-packed DNA sequences are within
-/// Levenshtein distance 2 (substitutions, insertions and deletions).
-pub fn within_levenshtein_2(a: u64, b: u64) -> bool {
-    levenshtein_2_distance(a, b).is_some()
-}
-
 /// Levenshtein distance between two equal-length 2-bit-packed DNA sequences
 /// when it is at most 2, or `None` when it is larger.
 pub fn levenshtein_2_distance(a: u64, b: u64) -> Option<u8> {
@@ -209,10 +203,6 @@ mod tests {
                 "{} vs {}",
                 String::from_utf8_lossy(&a),
                 String::from_utf8_lossy(&b)
-            );
-            assert_eq!(
-                within_levenshtein_2(encode_dna_2bit(&a), encode_dna_2bit(&b)),
-                expected.is_some()
             );
         }
     }

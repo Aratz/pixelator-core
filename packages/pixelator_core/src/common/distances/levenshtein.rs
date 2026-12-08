@@ -4,28 +4,20 @@
 //! [`levenshtein_2_distance`](super::levenshtein_2_distance) answers the bound
 //! of 2 with a few word operations. Above 2 the edits can sit in too many
 //! places for that, so this module computes the whole-sequence (global) edit
-//! distance with the bit-vector form of the dynamic-programming table: Myers'
-//! algorithm in Hyyrö's D0 spelling, as in
-//! [`within_bounded_levenshtein`](super::within_bounded_levenshtein). That
-//! module searches for the pattern anywhere in the text (infix). Here the
-//! horizontal shift brings in a `1` at row 0, which makes the score the
-//! distance between the two whole sequences.
+//! distance with the bit-vector form of the dynamic-programming table: the
+//! Myers column step in [`super::myers`], which
+//! [`within_bounded_levenshtein`](super::within_bounded_levenshtein) also uses.
+//! That function searches for the pattern anywhere in the text (infix). Here
+//! row 0 grows by one per text base ([`Boundary::Global`]), which makes the
+//! score the distance between the two whole sequences.
 //!
 //! Sequences shorter than 32 bases are compared as if padded to 32 with `A`
 //! (code 0), which is how they sit in a `u64`. A common prefix or suffix does
 //! not change the edit distance, so the padding does not either, and both are
 //! stripped before the table is computed.
-//!
-//! # References
-//!
-//! - Myers, G. (1999). A fast bit-vector algorithm for approximate string
-//!   matching based on dynamic programming. *J. ACM* 46(3):395–415.
-//!   <https://doi.org/10.1145/316542.316550>
-//! - Hyyrö, H. (2001). Explaining and Extending the Bit-Parallel Approximate
-//!   String Matching Algorithm of Myers. University of Tampere, Report
-//!   A-2001-10.
 
 use super::levenshtein_2::symbol_mismatches;
+use super::myers::{Boundary, MyersColumn};
 
 /// Levenshtein distance between two equal-length 2-bit-packed DNA sequences
 /// when it is at most `max_distance`, or `None` when it is larger.
@@ -45,38 +37,16 @@ pub fn bounded_levenshtein_distance(a: u64, b: u64, max_distance: u8) -> Option<
     let text = b >> (2 * prefix);
     let max_distance = u32::from(max_distance);
 
-    // `peq[c]` has bit `i` set when pattern base `i` has code `c`.
-    let mut peq = [0u64; 4];
-    for i in 0..length {
-        peq[((pattern >> (2 * i)) & 0b11) as usize] |= 1 << i;
-    }
-    let mask = (1u64 << length) - 1;
-    let top_bit = 1u64 << (length - 1);
-
-    // Column 0: the distance from each pattern prefix to the empty text.
-    let mut vp = mask;
-    let mut vn = 0u64;
+    // Column 0: the distance from the pattern to the empty text.
+    let mut column = MyersColumn::new(pattern, length, Boundary::Global);
     let mut score = length as u32;
     for j in 0..length {
-        let eq = peq[((text >> (2 * j)) & 0b11) as usize];
-        let x = eq | vn;
-        let d0 = ((vp.wrapping_add(x & vp)) ^ vp) | x;
-        let hn = vp & d0;
-        let hp = vn | !(d0 | vp);
-        if hp & top_bit != 0 {
-            score += 1;
-        } else if hn & top_bit != 0 {
-            score -= 1;
-        }
+        score = score.wrapping_add_signed(column.step(text >> (2 * j)));
         // The score moves by at most one per remaining column.
         let remaining = (length - j - 1) as u32;
         if score > max_distance + remaining {
             return None;
         }
-        // The `| 1` keeps row 0 at the text prefix length (global distance).
-        let hp_shifted = ((hp << 1) | 1) & mask;
-        vn = hp_shifted & d0;
-        vp = ((hn << 1) | !(hp_shifted | d0)) & mask;
     }
     (score <= max_distance).then_some(score as u8)
 }
