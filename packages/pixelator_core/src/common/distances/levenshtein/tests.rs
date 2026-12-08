@@ -70,7 +70,7 @@ mod bounded {
     use super::*;
 
     fn distance(a: &[u8], b: &[u8], max_distance: u8) -> Option<u8> {
-        bounded_levenshtein_distance(encode_dna_2bit(a), encode_dna_2bit(b), max_distance)
+        levenshtein_distance_within(encode_dna_2bit(a), encode_dna_2bit(b), max_distance)
     }
 
     #[test]
@@ -136,7 +136,7 @@ mod bound_two {
     use super::*;
 
     fn distance(a: &[u8], b: &[u8]) -> Option<u8> {
-        levenshtein_2_distance(encode_dna_2bit(a), encode_dna_2bit(b))
+        levenshtein_distance_up_to_2(encode_dna_2bit(a), encode_dna_2bit(b))
     }
 
     #[test]
@@ -155,8 +155,8 @@ mod bound_two {
         let b = b"ACGTTACGTACGTACGTACGTACGTACG";
         let (pa, pb) = (encode_dna_2bit(a), encode_dna_2bit(b));
         assert_eq!(hamming_distance_within(pa, pb, 2), None);
-        assert_eq!(levenshtein_2_distance(pa, pb), Some(2));
-        assert_eq!(levenshtein_2_distance(pb, pa), Some(2));
+        assert_eq!(levenshtein_distance_up_to_2(pa, pb), Some(2));
+        assert_eq!(levenshtein_distance_up_to_2(pb, pa), Some(2));
     }
 
     #[test]
@@ -215,7 +215,7 @@ mod infix {
     use super::*;
 
     fn matches(pattern: &[u8], text: &[u8], k: u32) -> bool {
-        infix_levenshtein_within(
+        infix_levenshtein_matches(
             encode_dna_2bit(pattern),
             pattern.len(),
             encode_dna_2bit(text),
@@ -277,7 +277,7 @@ mod infix {
 
     #[test]
     fn budget_at_least_pattern_length_matches_without_scan() {
-        // Score starts at m; if max_edits >= m the empty alignment already wins.
+        // Score starts at m; if max_distance >= m the empty alignment already wins.
         // Homopolymer vs its complement has infix distance m, so k = m-1 fails.
         assert!(!matches(b"AAAA", b"CCCC", 3));
         assert!(matches(b"AAAA", b"CCCC", 4));

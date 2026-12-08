@@ -1,7 +1,15 @@
+/// Selects the low bit of each 2-bit symbol slot in a packed sequence.
 pub(super) const SYMBOL_LOW_BITS: u64 = 0x5555_5555_5555_5555;
 
-/// One bit per differing symbol, at the low bit of the symbol's 2-bit slot.
-pub(super) fn symbol_mismatches(a: u64, b: u64) -> u64 {
+/// Bit mask of the symbols that differ between `a` and `b`.
+///
+/// Both are 2-bit-packed DNA, one base per 2-bit slot. Bit `2 * i` of the
+/// result is set when base `i` differs, and every other bit is clear. So
+/// `count_ones()` is the number of differing bases, and `trailing_zeros() / 2`
+/// and `leading_zeros() / 2` are the lengths of the common prefix and suffix.
+pub(super) fn symbol_mismatch_mask(a: u64, b: u64) -> u64 {
+    // A slot of the XOR is non-zero exactly where the bases differ. Fold its
+    // high bit onto its low bit, then keep only the low bits.
     let x = a ^ b;
     (x | (x >> 1)) & SYMBOL_LOW_BITS
 }
@@ -10,7 +18,7 @@ pub(super) fn symbol_mismatches(a: u64, b: u64) -> u64 {
 /// differing symbols; substitutions only, not Levenshtein) when it is at most
 /// `max_distance`, or `None` when it is larger.
 pub fn hamming_distance_within(a: u64, b: u64, max_distance: u8) -> Option<u8> {
-    let distance = symbol_mismatches(a, b).count_ones() as u8;
+    let distance = symbol_mismatch_mask(a, b).count_ones() as u8;
     (distance <= max_distance).then_some(distance)
 }
 

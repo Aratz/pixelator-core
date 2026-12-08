@@ -9,7 +9,7 @@ use crate::common::graph::Graph;
 use crate::common::node_indexing::UmiToNodeIndexMapping;
 use crate::common::types::{EdgeWeight, NodeIdx, UMI};
 
-use crate::common::distances::{bounded_levenshtein_distance, hamming_distance_within};
+use crate::common::distances::{hamming_distance_within, levenshtein_distance_within};
 pub use stats::CollapseStats;
 
 /// How close a candidate's UMI must be to the investigated node's UMI.
@@ -24,7 +24,7 @@ pub enum DistanceMetric {
     /// true UMI but two edits away. UMIs compared must have the same length.
     ///
     /// For UMIs of the same length, one edit can only be a substitution, so
-    /// [`bounded_levenshtein_distance`] checks a bound of 0 or 1 as Hamming
+    /// [`levenshtein_distance_within`] checks a bound of 0 or 1 as Hamming
     /// distance, with the same result.
     Levenshtein(u8),
 }
@@ -35,7 +35,7 @@ impl DistanceMetric {
     pub fn distance_within(self, a: u64, b: u64) -> Option<usize> {
         let distance = match self {
             DistanceMetric::Hamming(threshold) => hamming_distance_within(a, b, threshold),
-            DistanceMetric::Levenshtein(threshold) => bounded_levenshtein_distance(a, b, threshold),
+            DistanceMetric::Levenshtein(threshold) => levenshtein_distance_within(a, b, threshold),
         };
         distance.map(usize::from)
     }
